@@ -1,0 +1,39 @@
+name: Copy the user guide to the Wiki
+
+# docs/wiki is the source of truth. Every change there is copied to this repo's Wiki tab.
+# The Wiki needs one page made by hand first (GitHub only creates its git repo then).
+on:
+  push:
+    branches: [main]
+    paths: ['docs/wiki/**', 'docs/images/**', '.github/workflows/wiki.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  wiki:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Copy pages to the Wiki
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          git clone "https://x-access-token:${TOKEN}@github.com/${REPO}.wiki.git" wiki
+          find wiki -maxdepth 1 -name '*.md' -delete
+          raw="https://raw.githubusercontent.com/${REPO}/main/docs/images/"
+          for f in docs/wiki/*.md; do
+            # Wiki links have no .md, and images come from the repo.
+            sed -E -e "s#\]\(([A-Za-z0-9_-]+)\.md(\#[^)]*)?\)#](\1\2)#g" \
+                   -e "s#\.\./images/#${raw}#g" "$f" > "wiki/$(basename "$f")"
+          done
+          cd wiki
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "Wiki already up to date"; exit 0; fi
+          git commit -m "Update from docs/wiki at ${GITHUB_SHA::7}"
+          git push
